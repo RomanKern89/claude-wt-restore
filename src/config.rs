@@ -14,6 +14,16 @@ pub const REPO_URL: &str = "https://github.com/RomanKern89/claude-wt-restore";
 
 /// Root of everything the tool owns: `%LOCALAPPDATA%\claude-wt-restore`
 /// (`CLAUDE_WT_RESTORE_HOME` overrides it - used by tests).
+static QUIET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_quiet(q: bool) {
+    QUIET.store(q, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn is_quiet() -> bool {
+    QUIET.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Name of the HKCU Run value (tests use their own name so they never touch a real installation).
 pub fn run_value_name() -> String {
     std::env::var("CLAUDE_WT_RESTORE_RUN_NAME").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| APP.to_string())

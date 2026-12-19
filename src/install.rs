@@ -444,6 +444,7 @@ pub struct InstallOpts {
     pub no_at_logon: bool,
     pub import: Vec<String>,
     pub no_copy: bool,
+    pub quiet: bool,
 }
 
 pub fn parse_install(argv: &[String]) -> Result<InstallOpts, String> {
@@ -469,6 +470,7 @@ pub fn parse_install(argv: &[String]) -> Result<InstallOpts, String> {
             "--no-at-logon" => o.no_at_logon = true,
             "--import" => o.import.push(val()?),
             "--no-copy" => o.no_copy = true,
+            "--quiet" => o.quiet = true,
             _ => return Err(format!("unknown option: {a}")),
         }
         i += 1;
@@ -516,13 +518,21 @@ fn state_word(c: &Change) -> String {
 }
 
 pub fn install(o: &InstallOpts) -> Result<(), String> {
+    config::set_quiet(o.quiet);
     let me = std::env::current_exe().map_err(|e| e.to_string())?;
     let bin = config::bin_dir();
-    fs::create_dir_all(&bin).map_err(|e| format!("{}: {e}", bin.display()))?;
     fs::create_dir_all(config::panes_dir()).map_err(|e| e.to_string())?;
     let exe = if o.no_copy { me.clone() } else { bin.join(EXE_NAME) };
     let logon_exe = exe.with_file_name(LOGON_EXE_NAME);
-    if !o.no_copy {
+    if o.no_copy {
+        // installed in place (for example by the MSI): a copy left by an earlier script install is no longer used
+        let same = fs::canonicalize(&bin).ok().zip(me.parent().and_then(|p| fs::canonicalize(p).ok())).map(|(a, b)| a == b);
+        if bin.exists() && same == Some(false) {
+            let gone = fs::remove_dir_all(&bin).is_ok();
+            log(&format!("install --no-copy: old copy {} removed={gone}", bin.display()));
+        }
+    } else {
+        fs::create_dir_all(&bin).map_err(|e| format!("{}: {e}", bin.display()))?;
         clean_old_binaries(&bin);
         place_binary(&me, &exe)?;
         let logon_src = me.with_file_name(LOGON_EXE_NAME);
@@ -534,7 +544,7 @@ pub fn install(o: &InstallOpts) -> Result<(), String> {
         Config::default().save().map_err(|e| e.to_string())?;
     }
     let exe_s = exe.display().to_string();
-    println!("{}", t("installed", &[("app", APP), ("ver", VERSION), ("dir", &exe.parent().unwrap_or(&bin).display().to_string())]));
+    crate::say!("{}", t("installed", &[("app", APP), ("ver", VERSION), ("dir", &exe.parent().unwrap_or(&bin).display().to_string())]));
 
     let mut m = Manifest::load().unwrap_or_default();
     // hooks
@@ -544,7 +554,7 @@ pub fn install(o: &InstallOpts) -> Result<(), String> {
         let _ = fs::create_dir_all(d);
         match edit_settings(&d.join("settings.json"), |v| merge_hooks(v, &exe_s)) {
             Ok(c) => {
-                println!("{}", t("hooks_ok", &[("dir", &d.display().to_string()), ("state", &state_word(&c))]));
+                crate::say!("{}", t("hooks_ok", &[("dir", &d.display().to_string()), ("state", &state_word(&c))]));
                 let s = d.display().to_string();
                 if !m.config_dirs.contains(&s) {
                     m.config_dirs.push(s);
@@ -563,7 +573,7 @@ pub fn install(o: &InstallOpts) -> Result<(), String> {
             }
             match edit_text_block(&p, Some(&block)) {
                 Ok(c) => {
-                    println!("{}", t("profile_ok", &[("path", &p.display().to_string()), ("state", &state_word(&c))]));
+                    crate::say!("{}", t("profile_ok", &[("path", &p.display().to_string()), ("state", &state_word(&c))]));
                     let s = p.display().to_string();
                     if !m.profiles.contains(&s) {
                         m.profiles.push(s);
@@ -577,7 +587,7 @@ pub fn install(o: &InstallOpts) -> Result<(), String> {
         let p = o.bashrc.clone().map(PathBuf::from).unwrap_or_else(|| config::user_home().join(".bashrc"));
         match edit_text_block(&p, Some(&bash_block(&exe_s))) {
             Ok(c) => {
-                println!("{}", t("profile_ok", &[("path", &p.display().to_string()), ("state", &state_word(&c))]));
+                crate::say!("{}", t("profile_ok", &[("path", &p.display().to_string()), ("state", &state_word(&c))]));
                 m.bashrc = p.display().to_string();
             }
             Err(e) => errors.push(e),
@@ -588,7 +598,7 @@ pub fn install(o: &InstallOpts) -> Result<(), String> {
         if logon_exe.exists() {
             if win::reg::set(win::reg::RUN_KEY, &config::run_value_name(), &format!("\"{}\"", logon_exe.display())) {
                 m.at_logon = true;
-                println!("{}", t("logon_on", &[]));
+                crate::say!("{}", t("logon_on", &[]));
             } else {
                 errors.push("could not write HKCU Run key".into());
             }
@@ -598,9 +608,9 @@ pub fn install(o: &InstallOpts) -> Result<(), String> {
     } else if o.no_at_logon {
         win::reg::delete(win::reg::RUN_KEY, &config::run_value_name());
         m.at_logon = false;
-        println!("{}", t("logon_off", &[]));
+        crate::say!("{}", t("logon_off", &[]));
     } else if m.at_logon {
-        println!("{}", t("logon_on", &[]));
+        crate::say!("{}", t("logon_on", &[]));
     }
     for dir in &o.import {
         crate::restore::cmd_import(dir);
@@ -612,7 +622,7 @@ pub fn install(o: &InstallOpts) -> Result<(), String> {
     let data = serde_json::to_vec_pretty(&m).unwrap_or_default();
     write_atomic(&config::manifest_path(), &data).map_err(|e| e.to_string())?;
     log(&format!("install {VERSION} exe={exe_s} dirs={:?} profiles={:?} errors={}", m.config_dirs, m.profiles, errors.len()));
-    println!("{}", t("install_next", &[]));
+    crate::say!("{}", t("install_next", &[]));
     if errors.is_empty() {
         Ok(())
     } else {
@@ -644,7 +654,7 @@ pub fn uninstall(purge: bool, extra_dirs: &[String], scan: bool) -> Result<(), S
             changed = remove_hooks(v);
             Ok(())
         }) {
-            Ok(_) if changed => println!("{}", t("hooks_ok", &[("dir", &d), ("state", &t("removed", &[]))])),
+            Ok(_) if changed => crate::say!("{}", t("hooks_ok", &[("dir", &d), ("state", &t("removed", &[]))])),
             Ok(_) => {}
             Err(e) => errors.push(e),
         }
@@ -669,13 +679,13 @@ pub fn uninstall(purge: bool, extra_dirs: &[String], scan: bool) -> Result<(), S
             continue;
         }
         match edit_text_block(path, None) {
-            Ok(_) => println!("{}", t("profile_ok", &[("path", &p), ("state", &t("removed", &[]))])),
+            Ok(_) => crate::say!("{}", t("profile_ok", &[("path", &p), ("state", &t("removed", &[]))])),
             Err(e) => errors.push(e),
         }
     }
     if win::reg::get(win::reg::RUN_KEY, &config::run_value_name()).is_some() {
         win::reg::delete(win::reg::RUN_KEY, &config::run_value_name());
-        println!("{}", t("logon_off", &[]));
+        crate::say!("{}", t("logon_off", &[]));
     }
     let _ = fs::remove_file(config::manifest_path());
     log(&format!("uninstall purge={purge} errors={}", errors.len()));
@@ -686,9 +696,9 @@ pub fn uninstall(purge: bool, extra_dirs: &[String], scan: bool) -> Result<(), S
         let _ = fs::remove_file(config::home().join("log.1.txt"));
     }
     remove_binaries(purge);
-    println!("{}", t("uninstalled", &[("app", APP)]));
+    crate::say!("{}", t("uninstalled", &[("app", APP)]));
     if !purge {
-        println!("{}", t("state_kept", &[("dir", &config::home().display().to_string())]));
+        crate::say!("{}", t("state_kept", &[("dir", &config::home().display().to_string())]));
     }
     if errors.is_empty() {
         Ok(())

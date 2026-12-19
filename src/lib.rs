@@ -1,6 +1,16 @@
 //! claude-wt-restore: reopen Claude Code sessions in Windows Terminal after the window was closed,
 //! the terminal crashed or the PC rebooted - same windows, same tabs, same conversations.
 
+/// `println!` that stays silent under `--quiet` (used when the MSI runs install / uninstall).
+#[macro_export]
+macro_rules! say {
+    ($($t:tt)*) => {
+        if !$crate::config::is_quiet() {
+            println!($($t)*)
+        }
+    };
+}
+
 pub mod args;
 pub mod config;
 pub mod doctor;
@@ -33,6 +43,8 @@ SETUP
       --at-logon          restore automatically after signing in to Windows
       --no-at-logon       turn that off again
       --import DIR        import session records from another state folder
+      --no-copy           use the exe where it is instead of copying it (the MSI does this)
+      --quiet             print nothing (also for uninstall)
   uninstall [--purge] [--scan] [--config-dir DIR]
                           remove hooks, profile blocks, sign-in entry and binaries recorded at install
                           (--purge: also session records; --scan: also look in the default places)
@@ -67,6 +79,8 @@ pub const HELP_RU: &str = r#"claude-wt-restore - восстановление с
       --at-logon          восстанавливать автоматически после входа в Windows
       --no-at-logon       выключить это
       --import DIR        импортировать записи сессий из другого каталога
+      --no-copy           не копировать exe, работать с места установки (так делает MSI)
+      --quiet             ничего не печатать (и для uninstall)
   uninstall [--purge] [--scan] [--config-dir DIR]
                           снять хуки, блоки профилей, автозапуск и файлы, записанные при установке
                           (--purge: и записи сессий; --scan: искать и в стандартных местах)

@@ -4,3 +4,5 @@
 *.bat text eol=crlf
 *.exe binary
 *.png binary
+*.ico binary
+*.msi binary

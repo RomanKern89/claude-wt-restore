@@ -41,6 +41,7 @@ fn run(argv: &[String]) -> i32 {
             let purge = rest.iter().any(|a| a == "--purge");
             let dirs: Vec<String> = rest.windows(2).filter(|w| w[0] == "--config-dir").map(|w| w[1].clone()).collect();
             let scan = rest.iter().any(|a| a == "--scan");
+            config::set_quiet(rest.iter().any(|a| a == "--quiet"));
             report(install::uninstall(purge, &dirs, scan))
         }
         "doctor" => doctor::run(),

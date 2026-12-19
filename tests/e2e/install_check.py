@@ -149,6 +149,27 @@ try:
     check("Run key removed", run_key() is None)
     rc, out = run("doctor", env=env)
     check("neg: doctor after uninstall reports not installed", rc != 0 and "not installed" in out)
+
+    # MSI mode: --quiet prints nothing, --no-copy uses the exe in place and removes an older copied bin
+    stale_bin = os.path.join(root, "home", "bin")
+    os.makedirs(stale_bin, exist_ok=True)
+    open(os.path.join(stale_bin, "claude-wt-restore.exe"), "wb").write(b"old copy")
+    qargs = ["install", "--quiet", "--no-copy", "--no-auto-detect", "--config-dir", cfg, "--profile", prof_crlf]
+    rc, out = run(*qargs, env=env)
+    check("quiet install rc=0", rc == 0)
+    check("quiet install prints nothing", out == "")
+    s = json.load(open(settings, encoding="utf-8"))
+    ours = [h["command"] for ev in s["hooks"].values() for g in ev for h in g["hooks"] if "claude-wt-restore.exe" in h["command"]]
+    exe_fwd = os.path.abspath(EXE).replace("\\", "/").lower()
+    check("no-copy: hooks point to the exe in place", len(ours) == 4 and all(exe_fwd in c.lower() for c in ours))
+    check("no-copy: older copied bin removed", not os.path.exists(stale_bin))
+    rc, out = run("install", "--quiet", "--bogus-option", env=env)
+    check("neg: quiet install with a bad option fails and says why", rc != 0 and "--bogus-option" in out)
+    rc, out = run("uninstall", "--quiet", env=env)
+    check("quiet uninstall rc=0", rc == 0)
+    check("quiet uninstall prints nothing", out == "")
+    check("quiet uninstall: settings original bytes", open(settings, "rb").read() == settings_before)
+    check("quiet uninstall: profile original bytes", open(prof_crlf, "rb").read() == prof_body)
 finally:
     if run_before is None and run_key() is not None:
         subprocess.run(["reg", "delete", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", RUN_NAME, "/f"],

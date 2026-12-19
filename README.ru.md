@@ -77,6 +77,33 @@ irm https://github.com/RomanKern89/claude-wt-restore/releases/latest/download/in
 Каждый изменяемый файл сначала копируется в `<файл>.cwr-backup-<время UTC>`. Профили в UTF-8, ANSI и UTF-16
 сохраняют кодировку; файл за символической ссылкой записывается через ссылку.
 
+### Установка через MSI
+
+Скачайте `claude-wt-restore-x64.msi` из [последнего релиза](https://github.com/RomanKern89/claude-wt-restore/releases/latest)
+и запустите, либо установите без окон:
+
+```powershell
+msiexec /i claude-wt-restore-x64.msi /qn                    # то же, что установка скриптом по умолчанию
+msiexec /i claude-wt-restore-x64.msi /qn AT_LOGON=1         # плюс восстановление сразу после входа в Windows
+msiexec /i claude-wt-restore-x64.msi /qn CWR_INSTALL_ARGS="--config-dir D:\claude-work --bash"
+```
+
+* Пакет для текущего пользователя: права администратора не нужны, ставится в
+  `%LOCALAPPDATA%\Programs\claude-wt-restore`, виден в «Параметры → Приложения» (и в «Программы и компоненты») как
+  `claude-wt-restore`.
+* Интеграцию (хуки, блоки профилей, автозапуск при входе) делает сам exe: после копирования файлов пакет запускает
+  `claude-wt-restore.exe install --quiet --no-copy`, перед удалением файлов — `uninstall --quiet`. Если интеграция не
+  удалась, установка откатывается. Новая версия MSI обновляет установленную, интеграция при этом сохраняется.
+* Удаление — «Параметры → Приложения» или `msiexec /x claude-wt-restore-x64.msi /qn`. Записи сессий остаются (как у
+  `uninstall` без `--purge`).
+* Выберите один способ установки: если стоит версия из скрипта, MSI забирает её себе (старая копия в
+  `%LOCALAPPDATA%\claude-wt-restore\bin` удаляется); `install.ps1` поверх MSI-установки не запускается, а
+  `uninstall.ps1` удаляет MSI-продукт.
+* MSI не подписан цифровой подписью. Windows SmartScreen может показать «Система Windows защитила ваш компьютер»:
+  нажмите **Подробнее → Выполнить в любом случае** или заранее снимите отметку загрузки:
+  `Unblock-File .\claude-wt-restore-x64.msi`. Сверьте файл с `SHA256SUMS.txt` того же релиза:
+  `(Get-FileHash .\claude-wt-restore-x64.msi).Hash`.
+
 ## Удаление
 
 ```powershell
@@ -211,6 +238,7 @@ irm https://github.com/RomanKern89/claude-wt-restore/releases/latest/download/un
 cargo test --release
 cargo build --release                  # target\release\claude-wt-restore.exe, claude-wt-restore-logon.exe
 .\scripts\build-release.ps1            # тесты + сборка + dist\ с SHA256SUMS.txt
+.\scripts\build-msi.ps1                # dist\claude-wt-restore-x64.msi (WiX Toolset v5, см. начало скрипта)
 .\scripts\install.ps1 -FromDir dist    # установить свою сборку
 python tests\e2e\install_check.py target\release\claude-wt-restore.exe   # установка/удаление в песочнице
 python tests\e2e\e2e.py --dir C:\work\cwr-a --dir2 C:\work\cwr-b         # настоящие окна и Claude (см. начало файла)

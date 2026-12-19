@@ -45,6 +45,12 @@ $ErrorActionPreference = 'Stop'
 $Repo = 'RomanKern89/claude-wt-restore'
 $Files = @('claude-wt-restore.exe', 'claude-wt-restore-logon.exe')
 
+# An MSI installation is updated with a newer MSI, not with this script (two copies would fight over the hooks).
+$msiDir = (Get-ItemProperty -Path 'HKCU:\Software\claude-wt-restore' -Name InstallDir -ErrorAction SilentlyContinue).InstallDir
+if ($msiDir) {
+    throw "claude-wt-restore is installed with the MSI package ($msiDir). Update it with a newer claude-wt-restore-x64.msi, or remove it in Settings > Apps first."
+}
+
 function Get-Sums([string]$Path) {
     $map = @{}
     foreach ($line in (Get-Content -LiteralPath $Path)) {

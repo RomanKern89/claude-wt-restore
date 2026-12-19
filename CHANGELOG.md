@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0 - 2026-12-19
+
+* MSI package `claude-wt-restore-x64.msi` (WiX Toolset v5): per-user, no administrator rights, installs to
+  `%LOCALAPPDATA%\Programs\claude-wt-restore`, listed in Settings > Apps, upgrades in place. The integration is done by
+  `claude-wt-restore.exe install --quiet --no-copy` / `uninstall --quiet`; a failed integration rolls the installation
+  back. Properties `AT_LOGON=1` and `CWR_INSTALL_ARGS`.
+* `install --quiet`, `uninstall --quiet` print nothing; `install --no-copy` works from the exe's own folder and removes
+  an older copy in `%LOCALAPPDATA%\claude-wt-restore\bin`.
+* `install.ps1` refuses to run over an MSI installation; `uninstall.ps1` removes the MSI product.
+
 ## 1.0.0 - 2026-12-19
 
 First public release.

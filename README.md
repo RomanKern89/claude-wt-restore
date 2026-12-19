@@ -77,6 +77,31 @@ What `install` changes:
 Each changed file is first copied to `<file>.cwr-backup-<UTC time>`. Profiles in UTF-8, ANSI and UTF-16 keep their
 encoding; a file behind a symbolic link is written through the link.
 
+### Install with the MSI package
+
+Download `claude-wt-restore-x64.msi` from the [latest release](https://github.com/RomanKern89/claude-wt-restore/releases/latest)
+and run it, or install silently:
+
+```powershell
+msiexec /i claude-wt-restore-x64.msi /qn                    # same as the default script install
+msiexec /i claude-wt-restore-x64.msi /qn AT_LOGON=1         # also restore right after signing in to Windows
+msiexec /i claude-wt-restore-x64.msi /qn CWR_INSTALL_ARGS="--config-dir D:\claude-work --bash"
+```
+
+* Per-user package: no administrator rights, installs to `%LOCALAPPDATA%\Programs\claude-wt-restore` and shows up in
+  Settings > Apps (and in Control Panel > Programs) as `claude-wt-restore`.
+* The integration (hooks, profile blocks, the sign-in entry) is done by the exe itself: after copying the files the
+  package runs `claude-wt-restore.exe install --quiet --no-copy`, and before removing them `uninstall --quiet`. If the
+  integration step fails, the installation is rolled back. A newer MSI upgrades in place and keeps the integration.
+* Remove it in Settings > Apps, or `msiexec /x claude-wt-restore-x64.msi /qn`. Session records stay (as with
+  `uninstall` without `--purge`).
+* Use one way of installing: if the script version is installed, the MSI takes it over (the old copy in
+  `%LOCALAPPDATA%\claude-wt-restore\bin` is removed); `install.ps1` refuses to run over an MSI installation and
+  `uninstall.ps1` removes the MSI product.
+* The MSI is not code-signed. Windows SmartScreen may show "Windows protected your PC": click **More info -> Run
+  anyway**, or unblock the downloaded file first: `Unblock-File .\claude-wt-restore-x64.msi`. Check the file against
+  `SHA256SUMS.txt` from the same release: `(Get-FileHash .\claude-wt-restore-x64.msi).Hash`.
+
 ## Uninstall
 
 ```powershell
@@ -211,6 +236,7 @@ folders automatically, others can be added with `-ConfigDir`.
 cargo test --release
 cargo build --release                  # target\release\claude-wt-restore.exe, claude-wt-restore-logon.exe
 .\scripts\build-release.ps1            # tests + build + dist\ with SHA256SUMS.txt
+.\scripts\build-msi.ps1                # dist\claude-wt-restore-x64.msi (WiX Toolset v5, see the script header)
 .\scripts\install.ps1 -FromDir dist    # install the local build
 python tests\e2e\install_check.py target\release\claude-wt-restore.exe   # sandboxed install/uninstall check
 python tests\e2e\e2e.py --dir C:\work\cwr-a --dir2 C:\work\cwr-b         # real windows, real Claude (see file header)

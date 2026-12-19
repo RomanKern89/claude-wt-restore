@@ -16,6 +16,24 @@
 param([switch]$Purge)
 
 $ErrorActionPreference = 'Stop'
+
+# Installed with the MSI package: remove the product with Windows Installer (that also undoes the integration).
+$msiDir = (Get-ItemProperty -Path 'HKCU:\Software\claude-wt-restore' -Name InstallDir -ErrorAction SilentlyContinue).InstallDir
+if ($msiDir) {
+    $wi = New-Object -ComObject WindowsInstaller.Installer
+    $codes = @($wi.ProductsEx('', '', 7) | Where-Object { $_.InstallProperty('ProductName') -eq 'claude-wt-restore' } | ForEach-Object { $_.ProductCode() })
+    if ($codes.Count -eq 0) { throw "MSI installation found in $msiDir, but its product code is not registered" }
+    $exe = Join-Path $msiDir 'claude-wt-restore.exe'
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) ('cwr-uninstall-' + [Guid]::NewGuid().ToString('N') + '.exe')
+    if ($Purge -and (Test-Path -LiteralPath $exe)) { Copy-Item -LiteralPath $exe -Destination $tmp }
+    foreach ($c in $codes) {
+        $p = Start-Process -FilePath msiexec.exe -ArgumentList @('/x', $c, '/qn') -Wait -PassThru
+        if ($p.ExitCode -ne 0) { throw "msiexec /x $c finished with exit code $($p.ExitCode)" }
+    }
+    if ($Purge -and (Test-Path -LiteralPath $tmp)) { & $tmp uninstall --purge; Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+    Write-Host 'claude-wt-restore (MSI) removed.'
+    return
+}
 $installed = Join-Path $env:LOCALAPPDATA 'claude-wt-restore\bin\claude-wt-restore.exe'
 if (-not (Test-Path -LiteralPath $installed)) {
     Write-Host "claude-wt-restore is not installed ($installed not found)."

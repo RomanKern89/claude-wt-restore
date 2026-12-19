@@ -1,6 +1,6 @@
 [package]
 name = "claude-wt-restore"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 rust-version = "1.80"
 description = "Reopen Claude Code sessions in Windows Terminal after the window was closed, crashed or the PC rebooted: same windows, same tabs, same conversations."

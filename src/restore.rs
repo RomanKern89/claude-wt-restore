@@ -566,7 +566,7 @@ pub fn cmd_forget(argv: &[String]) -> i32 {
 pub fn cmd_import(dir: &str) -> i32 {
     let (mut n, mut skipped) = (0, 0);
     let Ok(rd) = fs::read_dir(dir) else {
-        println!("{dir}: not a folder");
+        crate::say!("{dir}: not a folder");
         return 1;
     };
     for f in rd.flatten() {
@@ -603,7 +603,7 @@ pub fn cmd_import(dir: &str) -> i32 {
             log(&format!("import {} sid={} from {}", e.key, e.session_id, p.display()));
         }
     }
-    println!("{}", t("imported", &[("n", &n.to_string()), ("s", &skipped.to_string())]));
+    crate::say!("{}", t("imported", &[("n", &n.to_string()), ("s", &skipped.to_string())]));
     0
 }
 

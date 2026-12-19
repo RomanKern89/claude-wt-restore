@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  claude-wt-restore - per-user MSI (no administrator rights needed).
+  Build with scripts\build-msi.ps1 (WiX Toolset v5: dotnet tool install -global wix).
+
+  The MSI only installs the files. The integration with Claude Code (hooks in settings.json, the
+  PowerShell profile block, the optional sign-in entry) is done by the same exe commands the script
+  installer uses:  install -quiet -no-copy  after InstallFiles, and  uninstall -quiet  before RemoveFiles.
+
+  Public properties:
+    AT_LOGON=1            also restore right after signing in to Windows
+    CWR_INSTALL_ARGS="..."  extra arguments for "claude-wt-restore.exe install", e.g. "-config-dir D:\claude"
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+
+  <Package Name="claude-wt-restore"
+           Manufacturer="RomanKern89"
+           Version="$(var.Version)"
+           UpgradeCode="E94EC1A1-80DB-49B9-8ADC-2B42D8305190"
+           Scope="perUser"
+           Language="1033"
+           Compressed="yes">
+
+    <SummaryInformation Description="claude-wt-restore $(var.Version) - restores Claude Code sessions in Windows Terminal" />
+
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="cwr.ico" SourceFile="$(sys.SOURCEFILEDIR)icon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="cwr.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/RomanKern89/claude-wt-restore" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/RomanKern89/claude-wt-restore#readme" />
+    <Property Id="ARPURLUPDATEINFO" Value="https://github.com/RomanKern89/claude-wt-restore/releases" />
+    <Property Id="ARPCOMMENTS" Value="Reopens Claude Code sessions after a Windows Terminal window was closed." />
+
+    <Property Id="AT_LOGON" Secure="yes" />
+    <Property Id="CWR_INSTALL_ARGS" Secure="yes" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsDir" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="claude-wt-restore" />
+      </Directory>
+    </StandardDirectory>
+
+    <ComponentGroup Id="Main" Directory="INSTALLFOLDER">
+      <!-- per-user components: an HKCU value is the key path (ICE38), folders are removed on uninstall (ICE64) -->
+      <Component Id="CmpExe" Guid="5D0C3B67-9E0B-4B53-9A86-4C4C6B9A1E01">
+        <File Id="CwrExe" Source="$(var.ExeDir)\claude-wt-restore.exe" KeyPath="no" />
+        <RegistryValue Root="HKCU" Key="Software\claude-wt-restore" Name="InstallDir" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+        <RemoveFolder Id="RmInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+        <RemoveFolder Id="RmProgramsDir" Directory="ProgramsDir" On="uninstall" />
+      </Component>
+      <Component Id="CmpLogon" Guid="5D0C3B67-9E0B-4B53-9A86-4C4C6B9A1E02">
+        <File Id="CwrLogonExe" Source="$(var.ExeDir)\claude-wt-restore-logon.exe" KeyPath="no" />
+        <RegistryValue Root="HKCU" Key="Software\claude-wt-restore" Name="LogonExe" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+      <Component Id="CmpDocs" Guid="5D0C3B67-9E0B-4B53-9A86-4C4C6B9A1E03">
+        <File Id="LicenseTxt" Source="$(sys.SOURCEFILEDIR)..\LICENSE" Name="LICENSE.txt" KeyPath="no" />
+        <File Id="ReadmeMd" Source="$(sys.SOURCEFILEDIR)..\README.md" KeyPath="no" />
+        <File Id="ReadmeRuMd" Source="$(sys.SOURCEFILEDIR)..\README.ru.md" KeyPath="no" />
+        <RegistryValue Root="HKCU" Key="Software\claude-wt-restore" Name="Docs" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+      <Component Id="CmpVersion" Guid="5D0C3B67-9E0B-4B53-9A86-4C4C6B9A1E04">
+        <RegistryValue Root="HKCU" Key="Software\claude-wt-restore" Name="Version" Type="string" Value="$(var.Version)" KeyPath="yes" />
+        <RemoveRegistryKey Root="HKCU" Key="Software\claude-wt-restore" Action="removeOnUninstall" />
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="Main" Title="claude-wt-restore" Level="1">
+      <ComponentGroupRef Id="Main" />
+    </Feature>
+
+    <!-- integration through the exe itself; WixQuietExec runs it without a console window -->
+    <SetProperty Id="CwrLogonArg" Value="--at-logon" After="CostFinalize" Sequence="execute" Condition="AT_LOGON=&quot;1&quot;" />
+    <SetProperty Id="CwrIntegrate" Value="&quot;[#CwrExe]&quot; install --quiet --no-copy [CwrLogonArg] [CWR_INSTALL_ARGS]"
+                 Before="CwrIntegrate" Sequence="execute" />
+    <SetProperty Id="CwrIntegrateRollback" Value="&quot;[#CwrExe]&quot; uninstall --quiet"
+                 Before="CwrIntegrateRollback" Sequence="execute" />
+    <SetProperty Id="CwrUnintegrate" Value="&quot;[#CwrExe]&quot; uninstall --quiet"
+                 Before="CwrUnintegrate" Sequence="execute" />
+
+    <CustomAction Id="CwrIntegrate" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec"
+                  Execute="deferred" Impersonate="yes" Return="check" />
+    <CustomAction Id="CwrIntegrateRollback" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec"
+                  Execute="rollback" Impersonate="yes" Return="ignore" />
+    <CustomAction Id="CwrUnintegrate" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec"
+                  Execute="deferred" Impersonate="yes" Return="ignore" />
+
+    <InstallExecuteSequence>
+      <!-- install, repair and the new product of an upgrade: (re)apply the integration -->
+      <Custom Action="CwrIntegrateRollback" After="InstallFiles" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+      <Custom Action="CwrIntegrate" After="CwrIntegrateRollback" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+      <!-- real uninstall only: an upgrade removes the old product without touching the integration -->
+      <Custom Action="CwrUnintegrate" Before="RemoveFiles" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
+
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
+    <ui:WixUI Id="WixUI_Minimal" />
+  </Package>
+</Wix>
